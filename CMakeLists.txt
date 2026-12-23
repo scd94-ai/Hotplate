@@ -39,7 +39,7 @@ set(PROJECT_SOURCES PROJECT/bench.c PROJECT/inputs.c PROJECT/display.c PROJECT/p
 
 # Executable files
 add_executable(${EXECUTABLE}
-    ${STM32CUBEMX_SOURCES} 
+    ${STM32CUBEMX_SOURCES}
     ${PROJECT_SOURCES}
     ${STARTUP_SCRIPT})
 
