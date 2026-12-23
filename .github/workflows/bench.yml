@@ -1,0 +1,49 @@
+name: Firmware checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Run host tests
+        run: make -C tests test
+      - name: Install Arm GNU toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - name: Cross-compile the two heater-locked targets
+        shell: bash
+        run: |
+          mkdir -p images
+          for variant in as-built pa0-rework; do
+            probe=OFF
+            if [[ $variant == pa0-rework ]]; then probe=ON; fi
+            for mode in Debug Release; do
+              dir="build/$variant-$mode"
+              cmake --preset "$mode" -B "$dir" -DPA0_PROBE="$probe"
+              cmake --build "$dir"
+              test -s "$dir/Hotplate.hex"
+              test -s "$dir/Hotplate.bin"
+              if [[ $mode == Release ]]; then
+                cp "$dir/Hotplate.hex" "images/Hotplate-$variant-J5-DISCONNECT.hex"
+              fi
+            done
+          done
+          cp README.md images/
+      - name: Package bench firmware and safety notes
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Hotplate-bench-J5-DISCONNECT
+          path: images/
+          if-no-files-found: error

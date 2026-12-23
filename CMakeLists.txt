@@ -1,12 +1,6 @@
-# Template CMakeLists.txt configuration for STM32 MCUS
-#cmake -S . -B build -G Ninja  -DCMAKE_TOOLCHAIN_FILE=cmake/gcc-arm-none-eabi.cmake  -DCMAKE_BUILD_TYPE=Release
-#cmake --build build
-
-# 
-cmake_minimum_required(VERSION 3.12)
-# ##############################################################################
-# Edit your MCU information up to the next border
-project(IClicker)
+cmake_minimum_required(VERSION 3.21)
+project(Hotplate LANGUAGES C ASM)
+option(PA0_PROBE "Read PA0 only on a board with the divider rerouted to ADC_IN0" OFF)
 set(PROJECT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/PROJECT)
 
 set(MCU_FAMILY STM32F0xx)
@@ -17,13 +11,11 @@ set(STARTUP_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/cmake/startup_stm32f042x6.s)
 set(MCU_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/cmake/STM32F042XX_FLASH.ld)
 # ##############################################################################
 set(EXECUTABLE ${CMAKE_PROJECT_NAME})
-enable_language(C CXX ASM)
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS ON)
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS ON)
+
 
 # Headers
 set(CUBEMX_INCLUDE_DIRECTORIES
@@ -42,20 +34,20 @@ file(GLOB_RECURSE STM32CUBEMX_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/*.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32F0xx_HAL_Driver/Src/*.c)
 
-file(GLOB_RECURSE PROJECT_SOURCES FOLLOW_SYMLINKS
-    ${PROJECT_DIR}/*.cpp
-    ${PROJECT_DIR}/*.c)
+# No heater driver or simulated sensor in either hardware target.
+set(PROJECT_SOURCES PROJECT/bench.c PROJECT/inputs.c PROJECT/display.c PROJECT/probe.c PROJECT/ntc.c)
 
 # Executable files
 add_executable(${EXECUTABLE}
-    ${STM32CUBEMX_SOURCES} 
+    ${STM32CUBEMX_SOURCES}
     ${PROJECT_SOURCES}
     ${STARTUP_SCRIPT})
 
 # Embedded macros(defines)
 target_compile_definitions(${EXECUTABLE} PRIVATE
     ${MCU_MODEL}
-    USE_HAL_DRIVER)
+    USE_HAL_DRIVER
+    PA0_PROBE=$<BOOL:${PA0_PROBE}>)
 
 # Add header directories (AFTER add_executable !!)
 target_include_directories(${EXECUTABLE} PRIVATE
@@ -69,13 +61,8 @@ target_compile_options(${EXECUTABLE} PRIVATE
     -Wextra
     -Wpedantic
     -Wno-unused-parameter
-    $<$<COMPILE_LANGUAGE:CXX>:
-        -Wno-volatile
-        -Wold-style-cast
-        -Wuseless-cast
-        -Wsuggest-override>
     $<$<CONFIG:Debug>:-Og -g3 -ggdb>
-    $<$<CONFIG:Release>:-Og -g0>)
+    $<$<CONFIG:Release>:-Os -g0>)
 
 target_link_options(${EXECUTABLE} PRIVATE
     -T${MCU_LINKER_SCRIPT}
@@ -85,7 +72,6 @@ target_link_options(${EXECUTABLE} PRIVATE
     -Wl,--start-group
     -lc
     -lm
-    -lstdc++
     -Wl,--end-group
     -Wl,--print-memory-usage)
 
